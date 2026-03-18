@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NSE Insider Alpha Terminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#07090e;--bg2:#0c0f17;--bg3:#12161f;--bg4:#181e2b;--bg5:#1e2636;
+  --b1:#ffffff0a;--b2:#ffffff14;--b3:#ffffff22;
+  --t1:#dde3ee;--t2:#7a8699;--t3:#3a4555;
+  --green:#1fcb97;--green2:#138a63;--gdim:#041a12;
+  --red:#f05a5a;--red2:#b83636;--rdim:#1a0606;
+  --amber:#f0a030;--adim:#1a1004;
+  --blue:#5b9cf6;--bdim:#060f20;
+  --teal:#29ccba;--purple:#9d7ef5;
+  --mono:'IBM Plex Mono',monospace;
+  --sans:'IBM Plex Sans',sans-serif;
+}
+html,body{height:100%;overflow-x:hidden}
+body{background:var(--bg);color:var(--t1);font-family:var(--sans);font-size:13px}
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:var(--bg2)}
+::-webkit-scrollbar-thumb{background:var(--bg5);border-radius:2px}
+
+/* ── TOP BAR ── */
+#topbar{position:fixed;top:0;left:0;right:0;height:50px;background:var(--bg2);border-bottom:1px solid var(--b2);display:flex;align-items:center;justify-content:space-between;padding:0 22px;z-index:200}
+.logo{font-family:var(--mono);font-size:13px;font-weight:600;color:var(--teal);display:flex;align-items:center;gap:9px;letter-spacing:.07em}
+.live-dot{width:7px;height:7px;background:var(--green);border-radius:50%;animation:blink 2.5s ease infinite}
+@keyframes blink{0%,100%{opacity:1;box-shadow:0 0 0 0 var(--green)60}50%{opacity:.3;box-shadow:0 0 0 4px transparent}}
+.bar-right{display:flex;align-items:center;gap:10px}
+.period-tag{font-family:var(--mono);font-size:10px;color:var(--t3);padding:4px 10px;background:var(--bg3);border:1px solid var(--b1);border-radius:3px}
+.upload-label{font-family:var(--mono);font-size:11px;padding:7px 16px;background:var(--bg4);border:1px solid var(--b3);border-radius:4px;color:var(--teal);cursor:pointer;transition:all .15s;letter-spacing:.04em}
+.upload-label:hover{background:var(--teal)18;border-color:var(--teal)60}
+#csv-input{display:none}
+
+/* ── PAGE BODY ── */
+#page{margin-top:50px;padding:20px 22px;min-height:calc(100vh - 50px)}
+
+/* ── WELCOME ── */
+#welcome{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:75vh;text-align:center;gap:0}
+.wl-glyph{font-family:var(--mono);font-size:56px;color:var(--teal);opacity:.4;margin-bottom:20px;line-height:1}
+.wl-title{font-family:var(--mono);font-size:20px;font-weight:600;color:var(--teal);margin-bottom:10px;letter-spacing:.06em}
+.wl-sub{font-size:13px;color:var(--t3);max-width:460px;line-height:1.7;margin-bottom:28px}
+.wl-btn{font-family:var(--mono);font-size:12px;padding:12px 30px;background:var(--teal)12;border:1px solid var(--teal)50;border-radius:4px;color:var(--teal);cursor:pointer;transition:all .2s;letter-spacing:.06em}
+.wl-btn:hover{background:var(--teal)22}
+.wl-hint{font-size:11px;color:var(--t3);margin-top:12px}
+.wl-steps{display:flex;gap:24px;margin-top:32px;flex-wrap:wrap;justify-content:center}
+.wl-step{background:var(--bg3);border:1px solid var(--b1);border-radius:6px;padding:14px 18px;font-size:11px;color:var(--t3);max-width:160px;text-align:left;line-height:1.6}
+.wl-step-n{font-family:var(--mono);font-size:18px;font-weight:600;color:var(--teal);opacity:.4;margin-bottom:6px}
+
+/* ── DASHBOARD ── */
+#dash{display:none}
+
+/* metrics */
+.metrics{display:grid;grid-template-columns:repeat(6,1fr);gap:9px;margin-bottom:18px}
+@media(max-width:1000px){.metrics{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:600px){.metrics{grid-template-columns:repeat(2,1fr)}}
+.mc{background:var(--bg3);border:1px solid var(--b1);border-radius:6px;padding:11px 13px;position:relative;overflow:hidden;cursor:default}
+.mc::after{content:'';position:absolute;bottom:0;left:0;right:0;height:2px;border-radius:0 0 6px 6px}
+.mc-buy::after{background:var(--green)}.mc-sell::after{background:var(--red)}
+.mc-net::after{background:var(--teal)}.mc-ratio::after{background:var(--blue)}
+.mc-pledge::after{background:var(--amber)}.mc-cos::after{background:var(--purple)}
+.mc-lbl{font-family:var(--mono);font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.1em;margin-bottom:5px}
+.mc-val{font-family:var(--mono);font-size:17px;font-weight:600;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-sub{font-size:10px;color:var(--t3);margin-top:3px}
+
+/* tabs */
+.tabs{display:flex;border-bottom:1px solid var(--b2);margin-bottom:16px;gap:0}
+.tab{font-family:var(--mono);font-size:11px;padding:9px 18px;cursor:pointer;color:var(--t3);border-bottom:2px solid transparent;transition:all .15s;letter-spacing:.05em;user-select:none}
+.tab:hover{color:var(--t2)}
+.tab.on{color:var(--teal);border-bottom-color:var(--teal)}
+.pane{display:none}.pane.on{display:block}
+
+/* filters */
+.frow{display:flex;gap:8px;margin-bottom:9px;flex-wrap:wrap;align-items:center}
+.fi{height:31px;background:var(--bg3);border:1px solid var(--b2);border-radius:4px;color:var(--t1);font-size:11px;font-family:var(--mono);padding:0 9px;outline:none;appearance:none;-webkit-appearance:none;transition:border-color .15s}
+.fi:focus{border-color:var(--teal)50}
+.fi-s{flex:1;min-width:180px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+.clbl{font-family:var(--mono);font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.08em}
+.chip{font-family:var(--mono);font-size:10px;padding:4px 11px;border-radius:3px;cursor:pointer;border:1px solid var(--b2);color:var(--t3);background:var(--bg3);transition:all .1s;user-select:none;white-space:nowrap}
+.chip:hover{border-color:var(--b3);color:var(--t2)}
+.chip.on{background:var(--teal)12;border-color:var(--teal)50;color:var(--teal)}
+
+/* table */
+.tbl-wrap{border:1px solid var(--b2);border-radius:6px;overflow:hidden}
+.tbl-body{overflow-y:auto;max-height:490px}
+table{width:100%;border-collapse:collapse}
+thead{position:sticky;top:0;z-index:10}
+th{background:var(--bg2);padding:8px 11px;font-family:var(--mono);font-size:9px;font-weight:600;color:var(--t3);text-align:left;letter-spacing:.07em;text-transform:uppercase;cursor:pointer;white-space:nowrap;border-bottom:1px solid var(--b2);user-select:none}
+th:hover{color:var(--t2)}
+th.sort-on{color:var(--teal)}
+td{padding:8px 11px;border-bottom:1px solid var(--b1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0;vertical-align:middle}
+tr:last-child td{border:none}
+tr:hover td{background:var(--bg3);cursor:pointer}
+.tsym{font-family:var(--mono);font-size:12px;font-weight:600;color:var(--teal)}
+.texch{font-family:var(--mono);font-size:9px;color:var(--t3)}
+.tco{font-size:12px;color:var(--t2)}
+.tacq{font-size:11px;color:var(--t3)}
+.pill{font-family:var(--mono);font-size:9px;font-weight:600;padding:2px 7px;border-radius:2px;letter-spacing:.04em;display:inline-block;white-space:nowrap}
+.pb{background:var(--gdim);color:var(--green);border:1px solid var(--green2)40}
+.ps{background:var(--rdim);color:var(--red);border:1px solid var(--red2)40}
+.pp{background:var(--adim);color:var(--amber);border:1px solid var(--amber)40}
+.po{background:var(--bg4);color:var(--t3);border:1px solid var(--b2)}
+.cg{color:var(--green)}.cr{color:var(--red)}.cd{color:var(--t3)}
+.sbar{display:flex;align-items:center;gap:5px}
+.snum{font-family:var(--mono);font-size:11px;font-weight:600;min-width:32px}
+.strk{width:44px;height:4px;background:var(--bg5);border-radius:2px;overflow:hidden}
+.sfil{height:100%;border-radius:2px}
+.rowcount{font-family:var(--mono);font-size:10px;color:var(--t3);margin-top:8px;padding-left:2px}
+
+/* ── STOCK SLIDE PANEL ── */
+#slide{position:fixed;top:50px;right:-460px;width:440px;height:calc(100vh - 50px);background:var(--bg2);border-left:1px solid var(--b2);z-index:300;transition:right .28s cubic-bezier(.4,0,.2,1);overflow-y:auto;padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+#slide.open{right:0}
+.sl-head{display:flex;justify-content:space-between;align-items:flex-start}
+.sl-sym{font-family:var(--mono);font-size:20px;font-weight:600;color:var(--teal)}
+.sl-name{font-size:11px;color:var(--t3);margin-top:2px}
+.sl-close{font-family:var(--mono);font-size:11px;color:var(--t3);cursor:pointer;padding:5px 10px;border:1px solid var(--b2);border-radius:3px;transition:all .15s}
+.sl-close:hover{color:var(--red);border-color:var(--red)40}
+.sl-price{font-family:var(--mono);font-size:26px;font-weight:600;margin-bottom:2px}
+.sl-chg{font-family:var(--mono);font-size:12px}
+.stat4{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sbox{background:var(--bg3);border-radius:5px;padding:10px}
+.sbox-lbl{font-family:var(--mono);font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}
+.sbox-val{font-family:var(--mono);font-size:13px;font-weight:500}
+/* 52W range bar */
+.range-box{background:var(--bg3);border-radius:5px;padding:12px}
+.range-track{height:6px;background:var(--bg5);border-radius:3px;position:relative;margin:10px 0 6px}
+.range-fill-grad{position:absolute;inset:0;background:linear-gradient(90deg,var(--red),var(--amber),var(--green));border-radius:3px}
+.range-pin{position:absolute;top:50%;transform:translate(-50%,-50%);width:13px;height:13px;background:var(--teal);border-radius:50%;border:2px solid var(--bg2);z-index:2}
+.range-ends{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--t3)}
+.range-pct{font-family:var(--mono);font-size:10px;color:var(--teal);text-align:center;margin-top:4px}
+/* chart */
+.chart-box{background:var(--bg3);border-radius:5px;padding:12px;height:185px;position:relative}
+.chart-load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:8px;font-family:var(--mono);font-size:11px;color:var(--t3);border-radius:5px}
+.pdot{width:6px;height:6px;background:var(--teal);border-radius:50%;animation:blink 1.2s infinite}
+#priceChart{display:none;width:100%!important;height:100%!important}
+/* insider events */
+.sl-section-lbl{font-family:var(--mono);font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px}
+.ie-row{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--b1);font-size:11px}
+.ie-row:last-child{border:none}
+
+/* ── SIGNALS ── */
+.sig-card{background:var(--bg3);border-radius:6px;padding:14px 16px;margin-bottom:10px;border-left:3px solid var(--b2)}
+.sig-card.bull{border-left-color:var(--green)}
+.sig-card.bear{border-left-color:var(--red)}
+.sig-card.warn{border-left-color:var(--amber)}
+.sig-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
+.sig-sym{font-family:var(--mono);font-size:13px;font-weight:600;cursor:pointer;transition:color .1s}
+.sig-sym:hover{color:var(--teal)}
+.sig-badge{font-family:var(--mono);font-size:9px;padding:2px 7px;border-radius:2px;font-weight:600}
+.sig-title{font-size:13px;font-weight:500;margin-bottom:6px}
+.sig-body{font-size:12px;color:var(--t2);line-height:1.65}
+.sig-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.sig-tag{font-family:var(--mono);font-size:9px;padding:2px 7px;background:var(--bg4);border:1px solid var(--b1);border-radius:2px;color:var(--t3)}
+
+/* ── SECTORS ── */
+.sec-row{display:grid;grid-template-columns:145px 1fr 85px 65px;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--b1)}
+.sec-row:last-child{border:none}
+.sec-name{font-family:var(--mono);font-size:12px;font-weight:500}
+.sec-bars{display:flex;flex-direction:column;gap:4px}
+.sb-row{display:flex;align-items:center;gap:6px}
+.sb-lbl{font-family:var(--mono);font-size:9px;color:var(--t3);width:8px}
+.sb-bg{flex:1;height:5px;background:var(--bg4);border-radius:3px;overflow:hidden}
+.sb-fill{height:100%;border-radius:3px;transition:width .5s ease}
+.sb-val{font-family:var(--mono);font-size:9px;min-width:50px}
+.sec-net{font-family:var(--mono);font-size:12px;font-weight:600;text-align:right}
+.sec-cnt{font-family:var(--mono);font-size:10px;color:var(--t3);text-align:right}
+
+/* toast */
+#toast{position:fixed;bottom:20px;right:20px;font-family:var(--mono);font-size:11px;padding:10px 18px;background:var(--bg4);border:1px solid var(--teal)50;border-radius:4px;color:var(--teal);z-index:999;opacity:0;transform:translateY(8px);transition:all .25s;pointer-events:none}
+#toast.show{opacity:1;transform:translateY(0)}
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <div class="logo"><span class="live-dot"></span>NSE INSIDER ALPHA TERMINAL</div>
+  <div class="bar-right">
+    <span class="period-tag" id="periodTag">no data</span>
+    <label class="upload-label" for="csv-input">⬆ Upload CSV</label>
+    <input type="file" id="csv-input" accept=".csv">
+  </div>
+</div>
+
+<div id="page">
+
+  <!-- WELCOME -->
+  <div id="welcome">
+    <div class="wl-glyph">◈</div>
+    <div class="wl-title">NSE INSIDER ALPHA TERMINAL</div>
+    <div class="wl-sub">Upload your NSE insider trading CSV to get conviction scoring, live Yahoo Finance price data, 52W range context, sector flow, and alpha signals — all in your browser.</div>
+    <label class="wl-btn" for="csv-input">Upload Insider Trading CSV</label>
+    <div class="wl-hint">NSE India → Corporate Filings → Insider Trading → Download (.csv)</div>
+    <div class="wl-steps">
+      <div class="wl-step"><div class="wl-step-n">01</div>Download CSV from nseindia.com</div>
+      <div class="wl-step"><div class="wl-step-n">02</div>Click Upload CSV above</div>
+      <div class="wl-step"><div class="wl-step-n">03</div>Click any symbol for live Yahoo Finance chart</div>
+    </div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="dash">
+
+    <div class="metrics">
+      <div class="mc mc-buy"><div class="mc-lbl">Buy Value</div><div class="mc-val cg" id="mBV">—</div><div class="mc-sub" id="mBC">—</div></div>
+      <div class="mc mc-sell"><div class="mc-lbl">Sell Value</div><div class="mc-val cr" id="mSV">—</div><div class="mc-sub" id="mSC">—</div></div>
+      <div class="mc mc-net"><div class="mc-lbl">Net Flow</div><div class="mc-val" id="mNF">—</div><div class="mc-sub">open market only</div></div>
+      <div class="mc mc-ratio"><div class="mc-lbl">Buy/Sell Ratio</div><div class="mc-val" id="mRatio" style="color:var(--blue)">—</div><div class="mc-sub">by count</div></div>
+      <div class="mc mc-pledge"><div class="mc-lbl">Pledges</div><div class="mc-val" id="mPledge" style="color:var(--amber)">—</div><div class="mc-sub">created / revoked</div></div>
+      <div class="mc mc-cos"><div class="mc-lbl">Companies</div><div class="mc-val" id="mCos" style="color:var(--purple)">—</div><div class="mc-sub">unique symbols</div></div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab on" data-tab="table">◈ FILINGS TABLE</div>
+      <div class="tab" data-tab="signals">⚡ ALPHA SIGNALS</div>
+      <div class="tab" data-tab="sectors">◎ SECTOR FLOW</div>
+    </div>
+
+    <!-- TABLE PANE -->
+    <div class="pane on" id="pane-table">
+      <div class="frow">
+        <input class="fi fi-s" id="fsearch" placeholder="search symbol / company / acquirer…">
+        <select class="fi" id="ftype" style="width:128px">
+          <option value="">all types</option>
+          <option value="Buy">Buy</option>
+          <option value="Sell">Sell</option>
+          <option value="Pledge">Pledge</option>
+          <option value="Pledge Revoke">Pledge Revoke</option>
+          <option value="Pledge Invoke">Pledge Invoke</option>
+        </select>
+        <select class="fi" id="fcat" style="width:148px">
+          <option value="">all categories</option>
+          <option value="Promoters">Promoters</option>
+          <option value="Promoter Group">Promoter Group</option>
+          <option value="Director">Director</option>
+          <option value="Key Managerial Personnel">KMP</option>
+          <option value="Other">Other</option>
+          <option value="Employees/Designated Employees">Employees</option>
+          <option value="Immediate relative">Immediate Relative</option>
+        </select>
+        <select class="fi" id="fmode" style="width:152px">
+          <option value="">all modes</option>
+          <option value="Market Purchase">Market Purchase</option>
+          <option value="Market Sale">Market Sale</option>
+          <option value="ESOP">ESOP</option>
+          <option value="Gift">Gift</option>
+          <option value="Off Market">Off Market</option>
+          <option value="Pledge Creation">Pledge Creation</option>
+          <option value="Inter-se-Transfer">Inter-se Transfer</option>
+        </select>
+        <select class="fi" id="fex" style="width:92px">
+          <option value="">all exch.</option>
+          <option value="NSE">NSE</option>
+          <option value="BSE">BSE</option>
+        </select>
+      </div>
+      <div class="chips">
+        <span class="clbl">sort:</span>
+        <span class="chip on" data-sort="value">Value ↓</span>
+        <span class="chip" data-sort="qty">Qty</span>
+        <span class="chip" data-sort="stakeD">Stake Δ%</span>
+        <span class="chip" data-sort="score">Conviction ↓</span>
+        <span class="clbl" style="margin-left:8px">filter:</span>
+        <span class="chip" id="chip-promo">Promoters only</span>
+        <span class="chip" id="chip-open">Open market only</span>
+        <span class="chip" id="chip-5cr">&gt; 5 Cr</span>
+      </div>
+      <div class="tbl-wrap">
+        <div class="tbl-body">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:85px" data-col="symbol">SYMBOL</th>
+                <th style="width:155px" data-col="company">COMPANY</th>
+                <th style="width:145px" data-col="acquirer">ACQUIRER</th>
+                <th style="width:105px" data-col="category">CATEGORY</th>
+                <th style="width:72px" data-col="type">TYPE</th>
+                <th style="width:122px" data-col="mode">MODE</th>
+                <th style="width:105px" data-col="value">VALUE (₹)</th>
+                <th style="width:72px" data-col="stakeD">STAKE Δ%</th>
+                <th style="width:95px" data-col="score">CONVICTION</th>
+                <th style="width:88px" data-col="date_from">DATE</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="rowcount" id="rowcount"></div>
+    </div>
+
+    <!-- SIGNALS PANE -->
+    <div class="pane" id="pane-signals">
+      <div id="sig-container"></div>
+    </div>
+
+    <!-- SECTORS PANE -->
+    <div class="pane" id="pane-sectors">
+      <div id="sec-container"></div>
+    </div>
+
+  </div><!-- /dash -->
+</div><!-- /page -->
+
+<!-- STOCK SLIDE PANEL -->
+<div id="slide">
+  <div class="sl-head">
+    <div>
+      <div class="sl-sym" id="slSym">—</div>
+      <div class="sl-name" id="slName">—</div>
+    </div>
+    <span class="sl-close" id="slClose">✕ close</span>
+  </div>
+  <div>
+    <div class="sl-price" id="slPrice">—</div>
+    <div class="sl-chg" id="slChg">—</div>
+  </div>
+  <div class="stat4">
+    <div class="sbox"><div class="sbox-lbl">52W High</div><div class="sbox-val" id="sl52h">—</div></div>
+    <div class="sbox"><div class="sbox-lbl">52W Low</div><div class="sbox-val" id="sl52l">—</div></div>
+    <div class="sbox"><div class="sbox-lbl">Mkt Cap</div><div class="sbox-val" id="slMcap">—</div></div>
+    <div class="sbox"><div class="sbox-lbl">Avg Vol (10d)</div><div class="sbox-val" id="slVol">—</div></div>
+  </div>
+  <!-- 52W range bar -->
+  <div class="range-box" id="rangeBox" style="display:none">
+    <div class="sbox-lbl" style="margin-bottom:0">PRICE POSITION IN 52W RANGE</div>
+    <div class="range-track">
+      <div class="range-fill-grad"></div>
+      <div class="range-pin" id="rangePin" style="left:50%"></div>
+    </div>
+    <div class="range-ends">
+      <span id="range52l">—</span>
+      <span style="color:var(--teal)" id="rangePct">—</span>
+      <span id="range52h">—</span>
+    </div>
+    <div style="font-family:var(--mono);font-size:9px;color:var(--t3);margin-top:6px;text-align:center" id="rangeInsight">—</div>
+  </div>
+  <!-- chart -->
+  <div class="chart-box">
+    <div class="chart-load" id="chartLoad"><span class="pdot"></span>fetching Yahoo Finance…</div>
+    <canvas id="priceChart"></canvas>
+  </div>
+  <!-- insider events -->
+  <div>
+    <div class="sl-section-lbl">INSIDER TRANSACTIONS THIS PERIOD</div>
+    <div id="ieList"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ══════════════════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════════════════
+let DATA = [];
+let sortKey = 'value';
+let sortDir = -1;
+let filterPromo = false;
+let filterOpen  = false;
+let filter5cr   = false;
+let chartInst   = null;
+
+// ══════════════════════════════════════════════════════════
+//  CSV COLUMN MAP  (NSE uses verbose names with trailing spaces)
+// ══════════════════════════════════════════════════════════
+function cleanKey(k){ return k.replace(/[\n\r]/g,'').trim(); }
+
+function parseRow(r){
+  const g = k => {
+    for(const key of Object.keys(r)){
+      if(cleanKey(key).toUpperCase().includes(k.toUpperCase())) return (r[key]||'').trim();
+    }
+    return '';
+  };
+  const num = v => { const n = parseFloat((v||'0').replace(/,/g,'')); return isNaN(n)?0:n; };
+
+  const symbol   = g('SYMBOL');
+  const company  = g('COMPANY');
+  const acquirer = g('NAME OF THE ACQUIRER');
+  const category = g('CATEGORY OF PERSON') || '-';
+  const type     = g('ACQUISITION/DISPOSAL TRANSACTION TYPE') || g('TRANSACTION TYPE');
+  const qty      = num(g('NO. OF SECURITIES (ACQUIRED'));
+  const value    = num(g('VALUE OF SECURITY'));
+  const mode     = g('MODE OF ACQUISITION');
+  const exchange = g('EXCHANGE');
+  const date_from= g('DATE OF ALLOTMENT/ACQUISITION FROM');
+  const pct_prior= num(g('% SHAREHOLDING (PRIOR'));
+  const pct_post = num(g('% POST'));
+  const stakeD   = parseFloat((pct_post - pct_prior).toFixed(3));
+  const score    = calcScore({category, type, value, mode});
+
+  return { symbol, company, acquirer, category, type, qty, value, mode, exchange, date_from, pct_prior, pct_post, stakeD, score };
+}
+
+function calcScore(r){
+  const catW = {'Promoters':3,'Promoter Group':3,'Director':2,'Key Managerial Personnel':2,'Other':1,'Employees/Designated Employees':0.5,'-':0.5}[r.category]||1;
+  const modeW= r.mode==='Market Purchase'?1.5:r.mode==='Market Sale'?1.2:r.mode==='ESOP'?0.4:0.8;
+  const val  = r.value/1e7;
+  if(r.type==='Buy')   return Math.round(val * catW * modeW);
+  if(r.type==='Sell')  return -Math.round(val * catW * 0.8);
+  return 0;
+}
+
+// ══════════════════════════════════════════════════════════
+//  CSV UPLOAD
+// ══════════════════════════════════════════════════════════
+document.getElementById('csv-input').addEventListener('change', function(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  Papa.parse(file, {
+    header: true,
+    skipEmptyLines: true,
+    complete: function(res){
+      DATA = res.data.map(parseRow).filter(r => r.symbol);
+      boot();
+      showToast('✓ Loaded ' + DATA.length + ' records from ' + file.name);
+    },
+    error: function(){ showToast('✗ Could not parse CSV — check the file format'); }
+  });
+  this.value = '';
+});
+
+function boot(){
+  document.getElementById('welcome').style.display = 'none';
+  document.getElementById('dash').style.display    = 'block';
+
+  // period tag
+  const dates = DATA.map(r=>r.date_from).filter(d=>d&&d!=='-').sort();
+  if(dates.length){
+    document.getElementById('periodTag').textContent = dates[0] + ' → ' + dates[dates.length-1];
+  }
+
+  updateMetrics();
+  renderTable();
+  renderSignals();
+  renderSectors();
+}
+
+// ══════════════════════════════════════════════════════════
+//  METRICS
+// ══════════════════════════════════════════════════════════
+function fmtV(v){
+  if(!v||v===0) return '—';
+  const a = Math.abs(v);
+  const s = v<0?'-':'+';
+  if(a>=1e9)  return (v<0?'-':'')+'₹'+(a/1e9).toFixed(2)+'B';
+  if(a>=1e7)  return (v<0?'-':'')+'₹'+(a/1e7).toFixed(1)+'Cr';
+  if(a>=1e5)  return (v<0?'-':'')+'₹'+(a/1e5).toFixed(1)+'L';
+  return '₹'+Math.round(v).toLocaleString('en-IN');
+}
+function fmtQ(v){
+  if(v>=1e6) return (v/1e6).toFixed(2)+'M';
+  if(v>=1e3) return (v/1e3).toFixed(1)+'K';
+  return Math.round(v).toLocaleString();
+}
+
+function updateMetrics(){
+  const buys   = DATA.filter(r=>r.type==='Buy');
+  const sells  = DATA.filter(r=>r.type==='Sell');
+  const pledgeC= DATA.filter(r=>r.type==='Pledge').length;
+  const pledgeR= DATA.filter(r=>r.type==='Pledge Revoke').length;
+  const bv     = buys.reduce((s,r)=>s+r.value,0);
+  const sv     = sells.reduce((s,r)=>s+r.value,0);
+  const openSv = sells.filter(r=>r.mode==='Market Sale'||r.mode==='Market Sale').reduce((s,r)=>s+r.value,0);
+  const openBv = buys.filter(r=>r.mode==='Market Purchase').reduce((s,r)=>s+r.value,0);
+  const net    = openBv - openSv;
+
+  document.getElementById('mBV').textContent = fmtV(bv);
+  document.getElementById('mBC').textContent = buys.length + ' transactions';
+  document.getElementById('mSV').textContent = fmtV(sv);
+  document.getElementById('mSC').textContent = sells.length + ' transactions';
+  document.getElementById('mNF').textContent = (net>=0?'+':'')+fmtV(Math.abs(net));
+  document.getElementById('mNF').className   = 'mc-val ' + (net>=0?'cg':'cr');
+  document.getElementById('mRatio').textContent = (buys.length/Math.max(sells.length,1)).toFixed(1)+'×';
+  document.getElementById('mPledge').textContent= pledgeC+'↑ / '+pledgeR+'↓';
+  document.getElementById('mCos').textContent   = new Set(DATA.map(r=>r.symbol)).size;
+}
+
+// ══════════════════════════════════════════════════════════
+//  TABLE
+// ══════════════════════════════════════════════════════════
+function pillHtml(t){
+  if(t==='Buy')           return '<span class="pill pb">BUY</span>';
+  if(t==='Sell')          return '<span class="pill ps">SELL</span>';
+  if(t&&t.includes('Pledge Revoke')) return '<span class="pill pp">REVOKE</span>';
+  if(t&&t.includes('Pledge Invoke')) return '<span class="pill pp">INVOKE</span>';
+  if(t&&t.includes('Pledge'))        return '<span class="pill pp">PLEDGE</span>';
+  return '<span class="pill po">'+(t||'—').slice(0,8).toUpperCase()+'</span>';
+}
+function catShort(c){
+  return {'Promoters':'Promoter','Promoter Group':'Promo Grp','Director':'Director','Key Managerial Personnel':'KMP','Other':'Other','Employees/Designated Employees':'Employee','Immediate relative':'Imm. Rel.','-':'—'}[c]||c;
+}
+function modeShort(m){
+  return (m||'—').replace('Market Purchase','Mkt Buy').replace('Market Sale','Mkt Sell')
+    .replace('Pledge Creation','Pledge+').replace('Revokation of Pledge','Revoke Pl').replace('Inter-se-Transfer','Inter-se');
+}
+
+function getFiltered(){
+  const q  = document.getElementById('fsearch').value.toLowerCase();
+  const ft = document.getElementById('ftype').value;
+  const fc = document.getElementById('fcat').value;
+  const fm = document.getElementById('fmode').value;
+  const fx = document.getElementById('fex').value;
+  return DATA.filter(r=>{
+    if(q && !r.symbol.toLowerCase().includes(q) && !r.company.toLowerCase().includes(q) && !r.acquirer.toLowerCase().includes(q)) return false;
+    if(ft && r.type   !== ft) return false;
+    if(fc && r.category !== fc) return false;
+    if(fm && r.mode   !== fm) return false;
+    if(fx && !r.exchange.includes(fx)) return false;
+    if(filterPromo && !r.category.includes('Promoter')) return false;
+    if(filterOpen  && r.mode !== 'Market Purchase' && r.mode !== 'Market Sale') return false;
+    if(filter5cr   && r.value < 5e7) return false;
+    return true;
+  });
+}
+
+function renderTable(){
+  const rows = getFiltered().sort((a,b)=>{
+    let av=a[sortKey], bv=b[sortKey];
+    if(typeof av==='string'){ av=av.toLowerCase(); bv=bv.toLowerCase(); }
+    return sortDir * (av>bv?1:av<bv?-1:0);
+  });
+
+  const maxScore = Math.max(...rows.map(r=>Math.abs(r.score)), 1);
+  document.getElementById('rowcount').textContent = '◈ showing '+rows.length+' of '+DATA.length+' filings';
+
+  document.getElementById('tbody').innerHTML = rows.map(r=>{
+    const sc     = r.score;
+    const scAbs  = Math.abs(sc);
+    const barW   = Math.round(scAbs/maxScore*44);
+    const bColor = sc>0?'var(--green)':sc<0?'var(--red)':'var(--t3)';
+    const sd     = r.stakeD;
+    const sdStr  = sd>0.01?'+'+sd.toFixed(2)+'%':sd<-0.01?sd.toFixed(2)+'%':'—';
+    const sdCls  = sd>0.05?'cg':sd<-0.05?'cr':'cd';
+    return `<tr onclick="openStock('${r.symbol}','${r.company.replace(/'/g,"\\'")}')">
+      <td><div class="tsym">${r.symbol}</div><div class="texch">${r.exchange||'—'}</div></td>
+      <td class="tco" title="${r.company}">${r.company}</td>
+      <td class="tacq" title="${r.acquirer}">${r.acquirer}</td>
+      <td style="font-size:11px;color:var(--t3)">${catShort(r.category)}</td>
+      <td>${pillHtml(r.type)}</td>
+      <td style="font-size:10px;color:var(--t3)">${modeShort(r.mode)}</td>
+      <td class="${r.value>0?(r.type==='Buy'?'cg':'cr'):'cd'}" style="font-family:var(--mono);font-size:11px">${fmtV(r.value)}<div style="font-size:9px;color:var(--t3)">${fmtQ(r.qty)} sh</div></td>
+      <td class="${sdCls}" style="font-family:var(--mono);font-size:11px">${sdStr}</td>
+      <td><div class="sbar"><span class="snum" style="color:${bColor}">${sc>0?'+':''}${sc}</span><div class="strk"><div class="sfil" style="width:${barW}px;background:${bColor}"></div></div></div></td>
+      <td style="font-family:var(--mono);font-size:10px;color:var(--t3)">${r.date_from||'—'}</td>
+    </tr>`;
+  }).join('');
+
+  // update sort headers
+  document.querySelectorAll('th[data-col]').forEach(th=>{
+    th.classList.toggle('sort-on', th.dataset.col===sortKey);
+    th.textContent = th.dataset.col.replace('_',' ').toUpperCase() + (th.dataset.col===sortKey?(sortDir===-1?' ↓':' ↑'):'');
+  });
+}
+
+// sort chips
+document.querySelectorAll('.chip[data-sort]').forEach(c=>{
+  c.addEventListener('click',function(){
+    const k = this.dataset.sort;
+    if(sortKey===k) sortDir*=-1; else{sortKey=k;sortDir=-1;}
+    document.querySelectorAll('.chip[data-sort]').forEach(x=>x.classList.remove('on'));
+    this.classList.add('on');
+    renderTable();
+  });
+});
+
+// filter chips
+function toggleChip(id, varRef, setter){
+  const el = document.getElementById(id);
+  el.addEventListener('click',function(){
+    setter(!varRef());
+    this.classList.toggle('on');
+    renderTable();
+  });
+}
+toggleChip('chip-promo', ()=>filterPromo, v=>filterPromo=v);
+toggleChip('chip-open',  ()=>filterOpen,  v=>filterOpen=v);
+toggleChip('chip-5cr',   ()=>filter5cr,   v=>filter5cr=v);
+
+// filter inputs
+['fsearch','ftype','fcat','fmode','fex'].forEach(id=>{
+  document.getElementById(id).addEventListener('input', renderTable);
+});
+
+// ══════════════════════════════════════════════════════════
+//  TABS
+// ══════════════════════════════════════════════════════════
+document.querySelectorAll('.tab').forEach(t=>{
+  t.addEventListener('click',function(){
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
+    document.querySelectorAll('.pane').forEach(x=>x.classList.remove('on'));
+    this.classList.add('on');
+    document.getElementById('pane-'+this.dataset.tab).classList.add('on');
+  });
+});
+
+// ══════════════════════════════════════════════════════════
+//  SIGNALS (auto-generated from data)
+// ══════════════════════════════════════════════════════════
+function renderSignals(){
+  // Group by symbol → find interesting patterns
+  const symMap = {};
+  DATA.forEach(r=>{
+    if(!symMap[r.symbol]) symMap[r.symbol]={sym:r.symbol,co:r.company,buys:[],sells:[],pledges:[]};
+    if(r.type==='Buy')  symMap[r.symbol].buys.push(r);
+    if(r.type==='Sell') symMap[r.symbol].sells.push(r);
+    if(r.type.includes('Pledge')) symMap[r.symbol].pledges.push(r);
+  });
+
+  const sigs = [];
+
+  // Find top promoter buys (open market, value > 1Cr)
+  Object.values(symMap).forEach(s=>{
+    const promoBuys = s.buys.filter(r=>r.category.includes('Promoter') && r.mode==='Market Purchase' && r.value>1e7);
+    const promoSells= s.sells.filter(r=>r.category.includes('Promoter') && r.mode==='Market Sale' && r.value>1e7);
+    const totalBuy  = promoBuys.reduce((a,r)=>a+r.value,0);
+    const totalSell = promoSells.reduce((a,r)=>a+r.value,0);
+    const sessions  = new Set(promoBuys.map(r=>r.date_from)).size;
+
+    if(totalBuy>5e7 && promoSells.length===0){
+      sigs.push({type:'bull',sym:s.sym,co:s.co,
+        title:`Promoter bought ₹${(totalBuy/1e7).toFixed(1)}Cr open-market — no offsetting sells`,
+        body:`${promoBuys.length} transaction(s) across ${sessions} session(s). Category: ${promoBuys[0]?.category}. Acquirer: ${promoBuys[0]?.acquirer}. Pure open-market accumulation with zero corresponding sells is the strongest single-week insider signal.`,
+        tags:[promoBuys[0]?.category,'Market Purchase',sessions+' sessions','₹'+(totalBuy/1e7).toFixed(0)+'Cr'],
+        score:totalBuy
+      });
+    }
+    if(totalSell>5e7 && promoBuys.length===0){
+      sigs.push({type:'bear',sym:s.sym,co:s.co,
+        title:`Promoter sold ₹${(totalSell/1e7).toFixed(1)}Cr open-market — no buys`,
+        body:`${promoSells.length} transaction(s). Acquirer: ${promoSells[0]?.acquirer}. Promoter open-market selling (not ESOP, not gift) is the most bearish insider signal type.`,
+        tags:[promoSells[0]?.category,'Market Sale',promoSells.length+' txns'],
+        score:-totalSell
+      });
+    }
+    // Multi-session accumulation
+    if(sessions>=3 && totalBuy>2e7){
+      sigs.push({type:'bull',sym:s.sym,co:s.co,
+        title:`${sessions}-session accumulation pattern — ₹${(totalBuy/1e7).toFixed(1)}Cr`,
+        body:`Buying spread across ${sessions} separate days signals deliberate accumulation, not a one-off. Total ${promoBuys.length} transactions. Insiders rarely spread trades unless they want a larger position without moving the price.`,
+        tags:['Multi-session',sessions+' days',promoBuys[0]?.category],
+        score:totalBuy*1.5
+      });
+    }
+    // Pledge revoke (positive)
+    const revokes = s.pledges.filter(r=>r.type==='Pledge Revoke');
+    if(revokes.length>0 && revokes.reduce((a,r)=>a+r.value,0)>2e7){
+      const rv = revokes.reduce((a,r)=>a+r.value,0);
+      sigs.push({type:'warn',sym:s.sym,co:s.co,
+        title:`Pledge revoked — ₹${(rv/1e7).toFixed(1)}Cr deleveraging`,
+        body:`Promoter group revoked pledge on ${fmtQ(revokes.reduce((a,r)=>a+r.qty,0))} shares. Pledge revocations reduce forced-sale risk and signal improving financial health.`,
+        tags:['Pledge Revoke','Deleveraging',revokes[0]?.category],
+        score:rv*0.3
+      });
+    }
+    // Big pledge creation (warning)
+    const pledgeC = s.pledges.filter(r=>r.type==='Pledge');
+    if(pledgeC.length>0 && pledgeC.reduce((a,r)=>a+r.value,0)>5e7){
+      const pv = pledgeC.reduce((a,r)=>a+r.value,0);
+      sigs.push({type:'warn',sym:s.sym,co:s.co,
+        title:`Large pledge created — ₹${(pv/1e7).toFixed(1)}Cr`,
+        body:`${pledgeC[0]?.acquirer} pledged ${fmtQ(pledgeC.reduce((a,r)=>a+r.qty,0))} shares. Large pledge creation is a potential liquidity stress signal. Monitor for invocations if stock falls >30%.`,
+        tags:['Pledge Creation','Watch',pledgeC[0]?.category],
+        score:-pv*0.2
+      });
+    }
+  });
+
+  // Sort by absolute score
+  sigs.sort((a,b)=>Math.abs(b.score)-Math.abs(a.score));
+
+  if(sigs.length===0){
+    document.getElementById('sig-container').innerHTML = '<div style="font-family:var(--mono);font-size:12px;color:var(--t3);padding:40px;text-align:center">No significant signals found in this dataset.</div>';
+    return;
+  }
+
+  document.getElementById('sig-container').innerHTML = sigs.map(s=>`
+    <div class="sig-card ${s.type}">
+      <div class="sig-top">
+        <span class="sig-sym" style="color:${s.type==='bull'?'var(--green)':s.type==='bear'?'var(--red)':'var(--amber)'}" onclick="openStock('${s.sym}','${s.co.replace(/'/g,"\\'")}'')">${s.sym} ↗</span>
+        <span class="sig-badge" style="background:${s.type==='bull'?'var(--gdim)':s.type==='bear'?'var(--rdim)':'var(--adim)'};color:${s.type==='bull'?'var(--green)':s.type==='bear'?'var(--red)':'var(--amber)'};border:1px solid ${s.type==='bull'?'var(--green2)':'var(--red2)'}30">${s.type==='bull'?'🟢 BULLISH':s.type==='bear'?'🔴 BEARISH':'🟡 WATCH'}</span>
+      </div>
+      <div class="sig-title">${s.title}</div>
+      <div class="sig-body">${s.co} — ${s.body}</div>
+      <div class="sig-tags">${(s.tags||[]).filter(Boolean).map(t=>`<span class="sig-tag">${t}</span>`).join('')}</div>
+    </div>`).join('');
+}
+
+// ══════════════════════════════════════════════════════════
+//  SECTORS
+// ══════════════════════════════════════════════════════════
+const SECTOR_MAP = {
+  'JSWSTEEL':'Steel','JSL':'Steel','MSPL':'Steel','RAMASTEEL':'Steel','STEELXIND':'Steel','VSTL':'Steel',
+  'NCC':'Infrastructure','IRB':'Infrastructure','AIIL':'Infrastructure','WHEELS':'Infrastructure','VPRPL':'Infrastructure','DHARARAIL':'Infrastructure',
+  'HCLTECH':'IT','WIPRO':'IT','INFY':'IT','ECLERX':'IT','KPITTECH':'IT','ZENSARTECH':'IT','NAM-INDIA':'IT',
+  'RELIGARE':'Financials','CHOICEIN':'Financials','BAJFINANCE':'Financials','MONEYBOXX':'Financials','360ONE':'Financials',
+  'MOTHERSON':'Auto/Mfg','KIRLOSENG':'Auto/Mfg','PARACABLES':'Auto/Mfg',
+  'NATCOPHARM':'Pharma','THYROCARE':'Pharma','JUBLINGREA':'Pharma','JUBLPHARMA':'Pharma','ADVENZYMES':'Pharma',
+  'DMART':'Retail','WESTLIFE':'Retail','SENCO':'Jewellery','THANGAMAYL':'Jewellery','GEMAROMA':'Specialty Chem',
+  'ALKYLAMINE':'Specialty Chem','DIAMINESQ':'Specialty Chem','CAMLINFINE':'Specialty Chem',
+  'KRMAYURVED':'FMCG/Pharma','ANTHEM':'Biopharma','SOLARINDS':'Defence/Mfg',
+};
+
+function renderSectors(){
+  const flow = {};
+  DATA.forEach(r=>{
+    const sec = SECTOR_MAP[r.symbol] || 'Others';
+    if(!flow[sec]) flow[sec]={buy:0,sell:0,count:0};
+    if(r.type==='Buy')  flow[sec].buy  += r.value;
+    if(r.type==='Sell') flow[sec].sell += r.value;
+    flow[sec].count++;
+  });
+
+  const entries = Object.entries(flow).sort((a,b)=>(b[1].buy-b[1].sell)-(a[1].buy-a[1].sell));
+  const maxV    = Math.max(...entries.map(([,v])=>Math.max(v.buy,v.sell)),1);
+
+  document.getElementById('sec-container').innerHTML =
+    `<div style="font-family:var(--mono);font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px">Net insider capital flow by sector (₹ Cr)</div>`+
+    entries.map(([name,v])=>{
+      const net = v.buy-v.sell;
+      const bw  = Math.round(v.buy /maxV*230);
+      const sw  = Math.round(v.sell/maxV*230);
+      const nc  = net>0?'var(--green)':net<0?'var(--red)':'var(--t3)';
+      return `<div class="sec-row">
+        <div class="sec-name">${name}</div>
+        <div class="sec-bars">
+          <div class="sb-row"><span class="sb-lbl">B</span><div class="sb-bg"><div class="sb-fill" style="width:${bw}px;background:var(--green)"></div></div><span class="sb-val" style="color:var(--green)">₹${(v.buy/1e7).toFixed(0)}Cr</span></div>
+          <div class="sb-row"><span class="sb-lbl">S</span><div class="sb-bg"><div class="sb-fill" style="width:${sw}px;background:var(--red)"></div></div><span class="sb-val" style="color:var(--red)">₹${(v.sell/1e7).toFixed(0)}Cr</span></div>
+        </div>
+        <div class="sec-net" style="color:${nc}">${net>=0?'+':''}₹${(net/1e7).toFixed(0)}Cr</div>
+        <div class="sec-cnt">${v.count} txns</div>
+      </div>`;
+    }).join('');
+}
+
+// ══════════════════════════════════════════════════════════
+//  STOCK SLIDE — YAHOO FINANCE FETCH
+// ══════════════════════════════════════════════════════════
+function openStock(sym, name){
+  const panel = document.getElementById('slide');
+  panel.classList.add('open');
+
+  document.getElementById('slSym').textContent  = sym;
+  document.getElementById('slName').textContent = name||sym;
+  document.getElementById('slPrice').textContent = '—';
+  document.getElementById('slPrice').style.color = 'var(--t1)';
+  document.getElementById('slChg').textContent   = '—';
+  document.getElementById('sl52h').textContent   = '—';
+  document.getElementById('sl52l').textContent   = '—';
+  document.getElementById('slMcap').textContent  = '—';
+  document.getElementById('slVol').textContent   = '—';
+  document.getElementById('rangeBox').style.display = 'none';
+  document.getElementById('chartLoad').style.display = 'flex';
+  document.getElementById('priceChart').style.display = 'none';
+  if(chartInst){ chartInst.destroy(); chartInst=null; }
+
+  // Insider events for this symbol
+  const rows = DATA.filter(r=>r.symbol===sym);
+  document.getElementById('ieList').innerHTML = rows.length
+    ? rows.map(r=>`<div class="ie-row">
+        ${pillHtml(r.type)}
+        <span style="color:var(--t2);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.acquirer}</span>
+        <span class="${r.type==='Buy'?'cg':'cr'}" style="font-family:var(--mono);font-size:11px">${fmtV(r.value)}</span>
+        <span style="font-family:var(--mono);font-size:10px;color:var(--t3)">${r.date_from||'—'}</span>
+      </div>`).join('')
+    : '<div style="font-family:var(--mono);font-size:11px;color:var(--t3);padding:12px 0">no transactions for this symbol</div>';
+
+  fetchYahoo(sym);
+}
+
+async function fetchYahoo(sym){
+  // Try NSE suffix first (.NS), then plain
+  const tickers = [sym+'.NS', sym+'.BO', sym];
+  for(const ticker of tickers){
+    const ok = await tryFetch(ticker, sym);
+    if(ok) return;
+  }
+  document.getElementById('chartLoad').innerHTML =
+    '<span style="color:var(--t3);font-size:10px;text-align:center;padding:8px">Yahoo Finance data not available for this symbol.<br>This works in a browser — try hosting on GitHub Pages.</span>';
+}
+
+async function tryFetch(ticker, sym){
+  try{
+    const url   = `https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?range=3mo&interval=1d`;
+    const proxy = `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
+    const res   = await fetch(proxy, {signal: AbortSignal.timeout(12000)});
+    if(!res.ok) return false;
+    const wrap  = await res.json();
+    const parsed= JSON.parse(wrap.contents);
+    const result= parsed?.chart?.result?.[0];
+    if(!result) return false;
+
+    const meta   = result.meta;
+    const closes = result.indicators.quote[0].close;
+    const valid  = closes.filter(v=>v!=null);
+    if(valid.length < 5) return false;
+
+    const price    = meta.regularMarketPrice || valid[valid.length-1];
+    const prevClose= meta.chartPreviousClose || meta.previousClose || valid[valid.length-2];
+    const chg      = price - prevClose;
+    const pct      = (chg/prevClose*100);
+    const high52   = meta.fiftyTwoWeekHigh;
+    const low52    = meta.fiftyTwoWeekLow;
+    const mcap     = meta.marketCap;
+    const vol      = meta.regularMarketVolume;
+
+    // Update UI
+    document.getElementById('slPrice').textContent = '₹'+price.toFixed(2);
+    document.getElementById('slPrice').style.color = chg>=0?'var(--green)':'var(--red)';
+    document.getElementById('slChg').textContent   = (chg>=0?'+':'')+chg.toFixed(2)+' ('+pct.toFixed(2)+'%)';
+    document.getElementById('slChg').style.color   = chg>=0?'var(--green)':'var(--red)';
+    document.getElementById('sl52h').textContent   = high52?'₹'+high52.toFixed(2):'—';
+    document.getElementById('sl52l').textContent   = low52?'₹'+low52.toFixed(2):'—';
+    document.getElementById('slMcap').textContent  = mcap?fmtV(mcap):'—';
+    document.getElementById('slVol').textContent   = vol?fmtQ(vol):'—';
+
+    // 52W range bar
+    if(high52 && low52 && price){
+      const pct52 = ((price-low52)/(high52-low52)*100);
+      document.getElementById('rangePin').style.left = pct52.toFixed(1)+'%';
+      document.getElementById('rangePct').textContent = pct52.toFixed(0)+'% of range';
+      document.getElementById('range52l').textContent = '₹'+low52.toFixed(0);
+      document.getElementById('range52h').textContent = '₹'+high52.toFixed(0);
+      let insight = '';
+      if(pct52<20)       insight = '🟢 Near 52W low — insider buy here is strongest signal';
+      else if(pct52<40)  insight = '🟡 Lower half of range — decent entry context';
+      else if(pct52<65)  insight = '⚪ Mid range — neutral price context';
+      else if(pct52<85)  insight = '🟡 Upper half — insider still buying near highs';
+      else               insight = '🔴 Near 52W high — evaluate momentum vs. valuation';
+      document.getElementById('rangeInsight').textContent = insight;
+      document.getElementById('rangeBox').style.display = 'block';
+    }
+
+    // Draw chart
+    drawChart(closes, result.timestamp, sym);
+    document.getElementById('chartLoad').style.display  = 'none';
+    document.getElementById('priceChart').style.display = 'block';
+    return true;
+  }catch(e){
+    return false;
+  }
+}
+
+function drawChart(closes, timestamps, sym){
+  const canvas  = document.getElementById('priceChart');
+  const validPts= closes.map((c,i)=>c!=null?{x:new Date(timestamps[i]*1000),y:parseFloat(c.toFixed(2))}:null).filter(Boolean);
+  if(validPts.length===0) return;
+
+  // Mark insider transaction dates
+  const insiderDates = DATA.filter(r=>r.symbol===sym).map(r=>r.date_from).filter(Boolean);
+
+  const ctx = canvas.getContext('2d');
+  const grad= ctx.createLinearGradient(0,0,0,160);
+  grad.addColorStop(0,'rgba(41,204,186,0.25)');
+  grad.addColorStop(1,'rgba(41,204,186,0.0)');
+
+  chartInst = new Chart(ctx,{
+    type:'line',
+    data:{
+      datasets:[{
+        data:validPts,
+        borderColor:'#29ccba',
+        borderWidth:1.5,
+        backgroundColor:grad,
+        fill:true,
+        pointRadius:0,
+        pointHoverRadius:4,
+        tension:0.2
+      }]
+    },
+    options:{
+      responsive:true,
+      maintainAspectRatio:false,
+      animation:{duration:400},
+      plugins:{
+        legend:{display:false},
+        tooltip:{
+          callbacks:{
+            label:ctx=>'₹'+ctx.parsed.y.toFixed(2)
+          },
+          backgroundColor:'#1a2030',
+          borderColor:'#ffffff22',
+          borderWidth:1,
+          titleColor:'#7a8699',
+          bodyColor:'#dde3ee',
+          bodyFont:{family:'IBM Plex Mono',size:11}
+        }
+      },
+      scales:{
+        x:{type:'time',time:{unit:'week'},grid:{color:'#ffffff08'},ticks:{color:'#3a4555',font:{family:'IBM Plex Mono',size:9},maxTicksLimit:6}},
+        y:{position:'right',grid:{color:'#ffffff08'},ticks:{color:'#3a4555',font:{family:'IBM Plex Mono',size:9},callback:v=>'₹'+v}}
+      }
+    }
+  });
+}
+
+// close slide
+document.getElementById('slClose').addEventListener('click',()=>{
+  document.getElementById('slide').classList.remove('open');
+});
+
+// ══════════════════════════════════════════════════════════
+//  TOAST
+// ══════════════════════════════════════════════════════════
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 3000);
+}
+</script>
+</body>
+</html>
